@@ -9,10 +9,12 @@ interface AudioPlayerProps {
   title: string;
   onClose: () => void;
   autoPlay?: boolean;
+  fallbackText?: string;
+  fallbackLang?: string;
 }
 
 // [SEARCH: AUDIO_PLAYER] - Component điều khiển trình phát nhạc và xử lý fallback SpeechSynthesis
-const AudioPlayer: React.FC<AudioPlayerProps> = ({ url, title, onClose, autoPlay = false }) => {
+const AudioPlayer: React.FC<AudioPlayerProps> = ({ url, title, onClose, autoPlay = false, fallbackText, fallbackLang }) => {
   const { i18n } = useTranslation();
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -125,10 +127,17 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({ url, title, onClose, autoPlay
         console.error('Audio load error:', err);
         
         // AUTOMATIC EMERGENCY FALLBACK
-        // If it's a remote URL that failed, attempt SpeechSynthesis using metadata in URL
-        const parsedUrl = new URL(finalUrl, window.location.origin);
-        const fbText = parsedUrl.searchParams.get('fallback_text');
-        const fbLang = parsedUrl.searchParams.get('fallback_lang');
+        // If it's a remote URL that failed, attempt SpeechSynthesis
+        let fbText = fallbackText;
+        let fbLang = fallbackLang;
+
+        if (!fbText || !fbLang) {
+          try {
+            const parsedUrl = new URL(finalUrl, window.location.origin);
+            fbText = fbText || parsedUrl.searchParams.get('fallback_text');
+            fbLang = fbLang || parsedUrl.searchParams.get('fallback_lang');
+          } catch (e) {}
+        }
 
         if (fbText && fbLang) {
           console.warn("[AudioPlayer] Remote audio failed to load. Triggering emergency Browser Voice fallback...");

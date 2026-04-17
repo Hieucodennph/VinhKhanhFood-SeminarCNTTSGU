@@ -11,45 +11,45 @@ dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-async function startServer() {
-  const app = express();
-  const server = http.createServer(app);
-  const io = new Server(server, {
-    cors: {
-      origin: "*",
-      methods: ["GET", "POST"]
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server, {
+  cors: {
+    origin: "*",
+    methods: ["GET", "POST"]
+  }
+});
+
+let activeUsers: Record<string, { id: string, username: string, role: string, joinedAt: string }> = {};
+
+io.on("connection", (socket) => {
+  socket.on("user:join", (userData) => {
+    activeUsers[socket.id] = {
+      id: socket.id,
+      username: userData.username || "Du khách",
+      role: userData.role || "GUEST",
+      joinedAt: new Date().toISOString()
+    };
+    io.emit("users:update", Object.values(activeUsers));
+    console.log(`[REALTIME] ${activeUsers[socket.id].username} joined. Total: ${Object.keys(activeUsers).length}`);
+  });
+
+  socket.on("disconnect", () => {
+    if (activeUsers[socket.id]) {
+      const username = activeUsers[socket.id].username;
+      delete activeUsers[socket.id];
+      io.emit("users:update", Object.values(activeUsers));
+      console.log(`[REALTIME] ${username} left. Total: ${Object.keys(activeUsers).length}`);
     }
   });
 
-  const PORT = 3000;
-
-  let activeUsers: Record<string, { id: string, username: string, role: string, joinedAt: string }> = {};
-
-  io.on("connection", (socket) => {
-    socket.on("user:join", (userData) => {
-      activeUsers[socket.id] = {
-        id: socket.id,
-        username: userData.username || "Du khách",
-        role: userData.role || "GUEST",
-        joinedAt: new Date().toISOString()
-      };
-      io.emit("users:update", Object.values(activeUsers));
-      console.log(`[REALTIME] ${activeUsers[socket.id].username} joined. Total: ${Object.keys(activeUsers).length}`);
-    });
-
-    socket.on("disconnect", () => {
-      if (activeUsers[socket.id]) {
-        const username = activeUsers[socket.id].username;
-        delete activeUsers[socket.id];
-        io.emit("users:update", Object.values(activeUsers));
-        console.log(`[REALTIME] ${username} left. Total: ${Object.keys(activeUsers).length}`);
-      }
-    });
-
-    socket.on("users:get", () => {
-      socket.emit("users:update", Object.values(activeUsers));
-    });
+  socket.on("users:get", () => {
+    socket.emit("users:update", Object.values(activeUsers));
   });
+});
+
+async function startServer() {
+  const PORT = 3000;
 
   app.use(express.json());
 
@@ -209,23 +209,38 @@ async function startServer() {
     
     try {
       const buffers: Buffer[] = [];
-      for (const chunk of chunks) {
+      for (let i = 0; i < chunks.length; i++) {
+        const chunk = chunks[i];
         if (!chunk) continue;
-        const url = `https://translate.google.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(chunk)}&tl=${langStr}&client=tw-ob`;
-        const response = await fetch(url, {
+        
+        // Build URL with parameters that make it look more like a standard browser request
+        const url = new URL("https://translate.google.com/translate_tts");
+        url.searchParams.append("ie", "UTF-8");
+        url.searchParams.append("q", chunk);
+        url.searchParams.append("tl", langStr);
+        url.searchParams.append("total", chunks.length.toString());
+        url.searchParams.append("idx", i.toString());
+        url.searchParams.append("textlen", chunk.length.toString());
+        url.searchParams.append("client", "tw-ob");
+        url.searchParams.append("prev", "input");
+
+        const response = await fetch(url.toString(), {
           headers: {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36",
-            "Referer": "https://translate.google.com/"
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            "Referer": "https://translate.google.com/",
+            "Accept": "audio/mpeg,audio/*;q=0.9,*/*;q=0.8",
+            "Accept-Language": "en-US,en;q=0.5"
           }
         });
         
         if (!response.ok) {
           console.error(`Google TTS chunk failed: ${response.status} for chunk: ${chunk}`);
+          // If 400, try a slightly different client OR skip this chunk
           continue; 
         }
         
         const contentType = response.headers.get("content-type");
-        if (contentType && !contentType.includes("audio")) {
+        if (contentType && !contentType.includes("audio") && !contentType.includes("octet-stream")) {
           console.warn(`Google TTS returned non-audio content: ${contentType}. Likely a captcha or block.`);
           continue;
         }
@@ -268,4 +283,10 @@ async function startServer() {
   });
 }
 
-startServer();
+// In production (Cloud Run), we need to call startServer to keep the process alive.
+// In Vercel, startServer will still be called when imported, but the listen() might be redundant.
+startServer().catch(err => {
+  console.error("Server failed to start:", err);
+});
+
+export default app;

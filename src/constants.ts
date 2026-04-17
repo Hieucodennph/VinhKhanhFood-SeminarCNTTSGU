@@ -1,21 +1,20 @@
 import { POI, Tour, Route as RouteType } from "./types";
 
 export const LANGUAGES = [
-  { code: 'vi', name: 'Vietnamese' },
-  { code: 'en', name: 'English' },
-  { code: 'zh', name: 'Chinese (Mandarin)' },
-  { code: 'ja', name: 'Japanese' },
-  { code: 'ko', name: 'Korean' },
-  { code: 'es', name: 'Spanish' },
-  { code: 'fr', name: 'French' },
-  { code: 'de', name: 'German' },
-  { code: 'it', name: 'Italian' },
-  { code: 'pt', name: 'Portuguese' },
-  { code: 'ru', name: 'Russian' },
-  { code: 'ar', name: 'Arabic' },
-  { code: 'th', name: 'Thai' },
-  { code: 'id', name: 'Indonesian' },
-  { code: 'ms', name: 'Malay' },
+  { code: 'vi', name: 'Tiếng Việt (Vietnamese)' },
+  { code: 'en', name: 'Tiếng Anh (US, UK, AU, CA)' },
+  { code: 'ja', name: 'Tiếng Nhật (Japanese)' },
+  { code: 'zh', name: 'Tiếng Trung (Mandarin Chinese)' },
+  { code: 'de', name: 'Tiếng Đức (German)' },
+  { code: 'fr', name: 'Tiếng Pháp (French)' },
+  { code: 'es', name: 'Tiếng Tây Ban Nha (Spanish)' },
+  { code: 'hi', name: 'Tiếng Hindi' },
+  { code: 'ar', name: 'Tiếng Ả Rập (Arabic)' },
+  { code: 'pt', name: 'Tiếng Bồ Đào Nha (Portuguese)' },
+  { code: 'it', name: 'Tiếng Ý (Italian)' },
+  { code: 'ko', name: 'Tiếng Hàn (Korean)' },
+  { code: 'nl', name: 'Tiếng Hà Lan (Dutch)' },
+  { code: 'tr', name: 'Tiếng Thổ Nhĩ Kỳ (Turkish)' },
 ];
 
 export const MOCK_POIS: POI[] = [

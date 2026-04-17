@@ -19,7 +19,10 @@ const CAMBAI_LANG_MAP: Record<string, number> = {
   'ar': 15,
   'th': 105,
   'id': 107,
-  'ms': 108
+  'ms': 108,
+  'hi': 110,
+  'nl': 111,
+  'tr': 112
 };
 
 const GOOGLE_TTS_LANG_MAP: Record<string, string> = {
@@ -37,7 +40,10 @@ const GOOGLE_TTS_LANG_MAP: Record<string, string> = {
   'ar': 'ar',
   'th': 'th',
   'id': 'id',
-  'ms': 'ms'
+  'ms': 'ms',
+  'hi': 'hi',
+  'nl': 'nl',
+  'tr': 'tr'
 };
 
 async function generateCambAiAudio(text: string, lang: string): Promise<string> {
@@ -167,7 +173,7 @@ function pcmToWav(pcmBase64: string, sampleRate: number = 24000): Blob {
 }
 
 // [SEARCH: TTS_SERVICE] - Logic chuyển đổi văn bản thành giọng nói sử dụng Camb.ai (Ưu tiên), Gemini hoặc OpenAI
-export async function translateAndGenerateAudio(text: string, targetLang: string, retries: number = 3): Promise<{ translatedText: string, audioUrl: string }> {
+export async function translateAndGenerateAudio(text: string, targetLang: string, retries: number = 3): Promise<{ translatedText: string, audioUrl: string, provider: string }> {
   let lastError: any;
 
   for (let i = 0; i < retries; i++) {
@@ -181,12 +187,9 @@ export async function translateAndGenerateAudio(text: string, targetLang: string
       const translatedText = translationResponse.text || text;
 
       // 2. Generate TTS
-      // ƯU TIÊN CAO NHẤT: Google Translate TTS (Nhanh & Ổn định cho demo)
-      const baseLang = targetLang.split('-')[0].toLowerCase();
-      const googleLang = GOOGLE_TTS_LANG_MAP[baseLang] || baseLang;
-      let audioUrl = `/api/proxy-google-tts?text=${encodeURIComponent(translatedText)}&lang=${googleLang}`;
+      const { url, provider } = await generateAudio(translatedText, targetLang);
       
-      return { translatedText, audioUrl };
+      return { translatedText, audioUrl: url, provider };
     } catch (error: any) {
       lastError = error;
       const isRateLimit = error.message?.includes('429') || error.message?.includes('RESOURCE_EXHAUSTED');
@@ -204,10 +207,23 @@ export async function translateAndGenerateAudio(text: string, targetLang: string
 }
 
 export const TARGET_LANGUAGES = [
-  'English', '中文', '日本語', '한국어', 'Español', 'Français', 'Deutsch', 'Italiano', 'Português', 'Русский', 'العربية', 'ไทย', 'Bahasa Indonesia', 'Bahasa Melayu'
+  { code: 'vi', name: 'Tiếng Việt (Vietnamese)', native: 'Tiếng Việt' },
+  { code: 'en', name: 'Tiếng Anh (US, UK, AU, CA)', native: 'English' },
+  { code: 'ja', name: 'Tiếng Nhật (Japanese)', native: '日本語' },
+  { code: 'zh', name: 'Tiếng Trung (Mandarin Chinese)', native: '中文' },
+  { code: 'de', name: 'Tiếng Đức (German)', native: 'Deutsch' },
+  { code: 'fr', name: 'Tiếng Pháp (French)', native: 'Français' },
+  { code: 'es', name: 'Tiếng Tây Ban Nha (Spanish)', native: 'Español' },
+  { code: 'hi', name: 'Tiếng Hindi', native: 'हिन्दी' },
+  { code: 'ar', name: 'Tiếng Ả Rập (Arabic)', native: 'العربية' },
+  { code: 'pt', name: 'Tiếng Bồ Đào Nha (Portuguese)', native: 'Português' },
+  { code: 'it', name: 'Tiếng Ý (Italian)', native: 'Italiano' },
+  { code: 'ko', name: 'Tiếng Hàn (Korean)', native: '한국어' },
+  { code: 'nl', name: 'Tiếng Hà Lan (Dutch)', native: 'Nederlands' },
+  { code: 'tr', name: 'Tiếng Thổ Nhĩ Kỳ (Turkish)', native: 'Türkçe' }
 ];
 
-async function generateElevenLabsAudio(text: string): Promise<string> {
+async function generateElevenLabsAudio(text: string, lang: string): Promise<string> {
   console.log("[ElevenLabs] Requesting high-quality TTS...");
   try {
     const response = await fetch("/api/tts/elevenlabs", {
@@ -224,7 +240,12 @@ async function generateElevenLabsAudio(text: string): Promise<string> {
     }
 
     const blob = await response.blob();
-    return URL.createObjectURL(blob);
+    const url = URL.createObjectURL(blob);
+    
+    // Add fallback metadata to the blob URL (even though it's a blob, searchParams work in some contexts or we can wrap it)
+    // Actually, we can't easily add searchParams to a blob URL in a way that URL searchParams will catch it.
+    // Instead, let's return an object or handle it in generateAudio.
+    return url;
   } catch (error: any) {
     if (error.message !== "ELEVENLABS_QUOTA_EXCEEDED" && error.message !== "ELEVENLABS_NOT_CONFIGURED") {
       console.error("[ElevenLabs] Error:", error);
@@ -234,30 +255,35 @@ async function generateElevenLabsAudio(text: string): Promise<string> {
 }
 
 // [SEARCH: TTS_SERVICE] - Hàm chính tạo âm thanh từ văn bản
-export async function generateAudio(text: string, lang: string, retries: number = 2): Promise<string> {
+export async function generateAudio(text: string, lang: string, retries: number = 2): Promise<{ url: string, provider: 'elevenlabs' | 'google' | 'browser' }> {
   const baseLang = lang.split('-')[0].toLowerCase();
   
   // 1. ƯU TIÊN SỐ 1: ElevenLabs (Nếu được cấu hình - Giọng AI cao cấp nhất)
   try {
-    const audioUrl = await generateElevenLabsAudio(text);
+    const audioUrl = await generateElevenLabsAudio(text, lang);
     console.log("[TTS] Using high-quality ElevenLabs voice");
-    return audioUrl;
+    return {
+      url: `${audioUrl}${audioUrl.includes('?') ? '&' : '?'}fallback_text=${encodeURIComponent(text)}&fallback_lang=${baseLang}`,
+      provider: 'elevenlabs'
+    };
   } catch (e: any) {
     if (e.message === "ELEVENLABS_NOT_CONFIGURED") {
-      console.log("[TTS] ElevenLabs not configured, using Google TTS.");
+      console.log("[TTS] ElevenLabs not configured, using fallback.");
     } else if (e.message === "ELEVENLABS_QUOTA_EXCEEDED" || e.message?.includes("402")) {
-      console.warn("[TTS] ElevenLabs quota exhausted (10,000 characters reached). Switching to Google Voice fallback...");
+      console.warn("[TTS] ElevenLabs quota exhausted. Switching to Google Voice...");
     } else {
-      console.warn("[TTS] ElevenLabs issue, falling back to Google:", e.message || e);
+      console.warn("[TTS] ElevenLabs issue:", e.message || e);
     }
   }
 
-  // 2. ƯU TIÊN SỐ 2: Google Translate TTS (Nhanh, Miễn phí, Không rè)
+  // 2. ƯU TIÊN SỐ 2: Google Translate TTS Proxy
   const googleLang = GOOGLE_TTS_LANG_MAP[baseLang] || baseLang;
-  // Thêm metadata để AudioPlayer có thể dùng SpeechSynthesis nếu URL này lỗi
-  const googleTtsUrl = `/api/proxy-google-tts?text=${encodeURIComponent(text)}&lang=${googleLang}&fallback_text=${encodeURIComponent(text)}&fallback_lang=${googleLang}`;
+  const proxyUrl = `/api/proxy-google-tts?text=${encodeURIComponent(text)}&lang=${googleLang}&fallback_text=${encodeURIComponent(text)}&fallback_lang=${baseLang}`;
   
-  return googleTtsUrl;
+  return {
+    url: proxyUrl,
+    provider: 'google'
+  };
 }
 
 // [SEARCH: WHISPER] - Hàm chuyển đổi giọng nói thành văn bản sử dụng OpenAI Whisper

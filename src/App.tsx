@@ -172,13 +172,14 @@ export default function App() {
             try {
               // Add a delay between background generations to avoid rate limits
               await new Promise(resolve => setTimeout(resolve, 5000));
-              const audioUrl = await generateAudio(content.transcript, i18n.language);
+              const result = await generateAudio(content.transcript, i18n.language) as any;
+              const audioUrl = result.url;
               
               setPois(prev => prev.map(p => p.id === poi.id ? {
                 ...p,
                 audioUrls: {
                   ...(p.audioUrls || {}),
-                  [currentLang]: audioUrl
+                  [currentLang]: audioUrl as string
                 }
               } : p));
               console.log(`Pre-warmed audio for POI: ${poi.id} (${currentLang})`);
@@ -238,17 +239,18 @@ export default function App() {
 
     setIsGeneratingAudio(true);
     try {
-      const audioUrl = await generateAudio(content.transcript, i18n.language);
+      const result = await generateAudio(content.transcript, i18n.language) as any;
+      const audioUrl = result.url;
       lastGenerationTimeRef.current = Date.now();
       
-      const isFallback = audioUrl.startsWith('speech-synthesis:');
+      const isFallback = typeof audioUrl === 'string' && audioUrl.startsWith('speech-synthesis:');
       const updatedPoi = { 
         ...poi, 
         audioUrls: { 
           ...(poi.audioUrls || {}), 
-          [currentLang]: audioUrl 
+          [currentLang]: audioUrl as string
         } 
-      };
+      } as POI;
       
       setPois(prev => prev.map(p => p.id === poi.id ? updatedPoi : p));
       setActiveAudioPoi(updatedPoi);
@@ -739,6 +741,8 @@ export default function App() {
                 key={`${activeAudioPoi.id}-${i18n.language}`}
                 url={activeAudioPoi.audioUrls[i18n.language.split('-')[0]]} 
                 title={activeAudioPoi.content[i18n.language.split('-')[0]]?.name || activeAudioPoi.content['vi'].name}
+                fallbackText={activeAudioPoi.content[i18n.language.split('-')[0]]?.transcript || activeAudioPoi.content['vi'].transcript}
+                fallbackLang={i18n.language.split('-')[0]}
                 onClose={() => setActiveAudioPoi(null)} 
                 autoPlay={true}
               />
