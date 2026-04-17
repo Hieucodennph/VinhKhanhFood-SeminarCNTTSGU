@@ -1,0 +1,8 @@
+{
+  "name": "Vinh Khanh Food Street - Virtual Tour Guide",
+  "description": "An AI-powered multilingual virtual tour guide for Vinh Khanh Food Street, featuring interactive maps, proximity-based audio guides, and route planning.",
+  "requestFramePermissions": [
+    "geolocation",
+    "microphone"
+  ]
+}
